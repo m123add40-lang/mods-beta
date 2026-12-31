@@ -1,0 +1,53 @@
+name: Build AutoPlace
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "25"
+
+      - name: Extract source archive
+        run: unzip -q autoplace-0.2.0-source.zip
+
+      - name: Check out MaLiLib 1.21.11
+        run: git clone --depth 1 --branch LTS/1.21.11 https://github.com/sakura-ryoko/malilib.git build-deps/malilib
+
+      - name: Build MaLiLib
+        working-directory: build-deps/malilib
+        run: chmod +x gradlew && ./gradlew build publishToMavenLocal --no-daemon
+
+      - name: Check out Litematica 1.21.11
+        run: git clone --depth 1 --branch LTS/1.21.11 https://github.com/sakura-ryoko/litematica.git build-deps/litematica
+
+      - name: Build Litematica
+        working-directory: build-deps/litematica
+        run: chmod +x gradlew && ./gradlew build publishToMavenLocal --no-daemon
+
+      - name: Add dependency jars
+        run: |
+          find build-deps/malilib/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*sources*' -exec cp {} autoplace/libs/ \;
+          find build-deps/litematica/build/libs -maxdepth 1 -type f -name '*.jar' ! -name '*sources*' -exec cp {} autoplace/libs/ \;
+
+      - name: Build AutoPlace
+        working-directory: autoplace
+        run: chmod +x gradlew && ./gradlew build --no-daemon
+
+      - name: Upload mod jar
+        uses: actions/upload-artifact@v4
+        with:
+          name: autoplace-0.2.0
+          path: autoplace/build/libs/autoplace-0.2.0.jar
+          if-no-files-found: error
